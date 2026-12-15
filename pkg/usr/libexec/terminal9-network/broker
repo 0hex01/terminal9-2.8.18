@@ -1,12 +1,15 @@
 #!/usr/bin/python3 -I
 """One root-owned, socket-activated broker per pane. Never run a user's shell here."""
 import array
+import contextlib
 import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import select
 import secrets
+import shutil
 import signal
 import socket
 import stat
@@ -24,6 +27,38 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from policy import Gate, RULES, nft
 
 BASE = Path("/run/terminal9-network")
+
+
+@contextlib.contextmanager
+def pane_dir():
+    """Yield a fresh pane-N path under BASE, cleaned up on exit.
+
+    Sequential names (pane-00000001, 2, ...): BASE's pane-* dirs mirror live
+    panes, so the lowest-free number is reused and the counter resets when
+    the last pane closes. mkdir is the atomic claim — a concurrent alloc
+    retries on EEXIST. The name keeps the pane-[a-z0-9_]{8} contract every
+    consumer validates (approve.py, launch.py, enter.c).
+    """
+    used = set()
+    for e in os.listdir(BASE):
+        m = re.fullmatch(r"pane-([0-9]{8})", e)
+        if m:
+            used.add(int(m.group(1)))
+    n = 1
+    while True:
+        if n in used:
+            n += 1
+            continue
+        path = BASE / f"pane-{n:08d}"
+        try:
+            path.mkdir(mode=0o711)
+            break
+        except FileExistsError:
+            n += 1
+    try:
+        yield path
+    finally:
+        shutil.rmtree(path, ignore_errors=True)
 
 
 def log(message):
@@ -277,9 +312,7 @@ def run_cgroup(control, lease, pane_pid, pane_start, uid, ram_mode=False,
     cgname = None
     clean_shutdown = False
     try:
-        with tempfile.TemporaryDirectory(prefix="pane-", dir=BASE) as tmp:
-            p = Path(tmp)
-            os.chmod(tmp, 0o711)
+        with pane_dir() as p:
             pane = p.name
             # Cgroup/table names use underscores so they map 1:1 for sweeping.
             cgname = pane.replace("-", "_")
@@ -521,9 +554,7 @@ def run():
         log("pane default routes are ready")
         if sandbox:
             nft(block)
-        with tempfile.TemporaryDirectory(prefix="pane-", dir=BASE) as tmp:
-            p = Path(tmp)
-            os.chmod(tmp, 0o711)
+        with pane_dir() as p:
             mode_path = BASE / f"mode-{p.name}"
             with listener(p/"join", uid) as join, listener(p/"approve", 0) as admin, listener(mode_path, uid) as mode:
                 control.send(json.dumps({"pane": p.name, "mode": str(mode_path),

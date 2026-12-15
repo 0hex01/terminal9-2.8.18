@@ -107,6 +107,12 @@ plugin() {
         esac
     fi
 
+    printf 'Terminal9: installing a plugin requires authentication.\n'
+    if ! sudo -v; then
+        printf 'Terminal9: plugin installation cancelled.\n' >&2
+        return 1
+    fi
+
     temporary=$(mktemp "$destination_dir/.terminal9-plugin.XXXXXX") || return 1
     if ! cp -- "$source_file" "$temporary" || ! chmod 600 -- "$temporary" ||
        ! mv -f -- "$temporary" "$destination"; then

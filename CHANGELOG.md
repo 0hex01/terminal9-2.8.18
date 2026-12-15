@@ -4,8 +4,11 @@
 - Window title mirrors the focused pane's header — pane id included —
   refreshing on pane focus, workspace page switches, and leaf title
   changes (plugin/clientweb-embed windows keep their own titles).
-- pane_id_poll waits up to 40s for the brokered cgroup join and matches
-  the `pane-` prefix exactly.
+- Pane ids are sequential — pane-00000001 and up, reusing the lowest free
+  number and resetting when all panes close — the same id the approval
+  popups quote. Titles show the canonical pane-XXXXXXXX form (cgroup
+  leaves use pane_XXXXXXXX).
+- pane_id_poll waits up to 40s for the brokered cgroup join.
 - Review pass: fixed dangling GLib timers in plugin teardown (see
   putty-terminal9 1.4 / ssh-terminal9 1.4 releases).
 

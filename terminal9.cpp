@@ -1491,9 +1491,14 @@ static gboolean pane_id_poll(gpointer data)
             g_strchomp(cg);
             const char *id = strrchr(cg, '/');
             id = id ? id + 1 : cg;
-            if (g_str_has_prefix(id, "pane-")) {
+            if (g_str_has_prefix(id, "pane")) {
+                // cgroup leaves use pane_XXXXXXXX; show the pane name form
+                // pane-XXXXXXXX so it matches the approval popups
+                g_autofree gchar *shown = g_strdup(id);
+                if (shown[4] == '_')
+                    shown[4] = '-';
                 g_object_set_data_full(G_OBJECT(leaf), "title-pane",
-                                       g_strdup(id), g_free);
+                                       g_strdup(shown), g_free);
                 refresh_leaf_title(leaf);
                 keep = G_SOURCE_REMOVE;
             }
